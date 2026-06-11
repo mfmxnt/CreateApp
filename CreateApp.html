@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dev Focus Timer · Pomodoro</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0b1120 0%, #19233c 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', 'Fira Code', 'Menlo', monospace;
+        }
+
+        .timer-card {
+            background: rgba(15, 25, 45, 0.7);
+            backdrop-filter: blur(12px);
+            border-radius: 3rem;
+            padding: 2.5rem;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.4), inset 0 1px 1px rgba(255,255,255,0.1);
+            border: 1px solid rgba(100, 150, 255, 0.2);
+            width: 500px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 500;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #a5c9ff, #6b8cff);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            margin-bottom: 1.5rem;
+        }
+
+        .time-display {
+            font-size: 5.5rem;
+            font-weight: 700;
+            font-family: 'Fira Code', monospace;
+            background: #0a0f1c;
+            padding: 1rem 1.5rem;
+            border-radius: 2.5rem;
+            letter-spacing: 6px;
+            color: #bbd9ff;
+            text-shadow: 0 0 8px rgba(70,130,255,0.5);
+            margin: 1rem 0;
+            border: 1px solid #2a3a60;
+        }
+
+        .mode-badge {
+            display: inline-block;
+            background: #1e2a44;
+            padding: 0.3rem 1.2rem;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #9bbaff;
+            margin-bottom: 1rem;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin: 1.8rem 0;
+        }
+
+        button {
+            background: #1e2a3a;
+            border: none;
+            padding: 0.7rem 1.6rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 2rem;
+            color: #e2eaff;
+            cursor: pointer;
+            transition: 0.2s ease;
+            font-family: inherit;
+            backdrop-filter: blur(4px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        button:hover {
+            transform: scale(1.02);
+            background: #2a3a58;
+        }
+
+        .primary {
+            background: #3b5bdb;
+            color: white;
+            box-shadow: 0 4px 12px rgba(59,91,219,0.3);
+        }
+
+        .primary:hover {
+            background: #4c6ef5;
+        }
+
+        .reset-btn {
+            background: #2a2a3c;
+        }
+
+        .session-info {
+            margin-top: 1.5rem;
+            color: #8ba0c0;
+            font-size: 0.8rem;
+            display: flex;
+            justify-content: space-between;
+            border-top: 1px dashed #2a3a55;
+            padding-top: 1rem;
+        }
+
+        select {
+            background: #0f1422;
+            color: #bbd9ff;
+            border: 1px solid #2e4270;
+            border-radius: 2rem;
+            padding: 0.3rem 0.8rem;
+            font-family: monospace;
+            cursor: pointer;
+        }
+
+        .status-text {
+            font-weight: 500;
+            color: #6e8fc0;
+        }
+    </style>
+</head>
+<body>
+<div class="timer-card">
+    <h1>⚡ dev:focus</h1>
+    <div class="mode-badge" id="modeLabel">🍅 FOCUS MODE</div>
+    <div class="time-display" id="timer">25:00</div>
+
+    <div class="button-group">
+        <button id="startBtn" class="primary">▶ START</button>
+        <button id="pauseBtn">⏸ PAUSE</button>
+        <button id="resetBtn" class="reset-btn">⟳ RESET</button>
+    </div>
+
+    <div class="button-group">
+        <label style="color:#9bbaff;">🎛️ preset:</label>
+        <select id="presetSelect">
+            <option value="25">🍅 Pomodoro (25 min)</option>
+            <option value="5">☕ Short break (5 min)</option>
+            <option value="15">🧠 Long break (15 min)</option>
+            <option value="45">🚀 Deep work (45 min)</option>
+        </select>
+    </div>
+
+    <div class="session-info">
+        <span>🔁 cycles: <span id="cycleCount">0</span></span>
+        <span class="status-text" id="statusMsg">✨ ready to code</span>
+    </div>
+</div>
+
+<script>
+    // ----- state -----
+    let timeLeftSeconds = 25 * 60;   // default 25 min
+    let timerInterval = null;
+    let isRunning = false;
+    let currentMode = "focus";   // 'focus' or 'break'
+    let cycleCounter = 0;
+
+    // DOM elements
+    const timerDisplay = document.getElementById('timer');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const presetSelect = document.getElementById('presetSelect');
+    const modeLabel = document.getElementById('modeLabel');
+    const cycleCountSpan = document.getElementById('cycleCount');
+    const statusMsgSpan = document.getElementById('statusMsg');
+
+    // helper: update visual timer (mm:ss)
+    function updateDisplay() {
+        const mins = Math.floor(timeLeftSeconds / 60);
+        const secs = timeLeftSeconds % 60;
+        timerDisplay.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        document.title = `${timerDisplay.textContent} · dev timer`;
+    }
+
+    // change mode styling
+    function updateModeUI() {
+        if (currentMode === 'focus') {
+            modeLabel.innerHTML = '🍅 FOCUS MODE · stay sharp';
+            modeLabel.style.background = '#1e3a4a';
+            document.body.style.background = "linear-gradient(135deg, #0b1120 0%, #16202e 100%)";
+        } else {
+            modeLabel.innerHTML = '🌿 BREAK · recharge';
+            modeLabel.style.background = '#2a3a2a';
+            document.body.style.background = "linear-gradient(135deg, #101a10 0%, #1a2a1e 100%)";
+        }
+    }
+
+    // play subtle beep if browser allows (vibecode style)
+    function beep() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            oscillator.connect(gain);
+            gain.connect(audioCtx.destination);
+            oscillator.frequency.value = 880;
+            gain.gain.value = 0.2;
+            oscillator.type = "sine";
+            oscillator.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + 0.8);
+            oscillator.stop(audioCtx.currentTime + 0.8);
+            audioCtx.resume();
+        } catch(e) { console.log("beep skipped (autoplay policy)"); }
+    }
+
+    // notification & session switch
+    function switchMode() {
+        if (currentMode === 'focus') {
+            // focus ended → go to break
+            currentMode = 'break';
+            const breakMinutes = (presetSelect.value === '25' || presetSelect.value === '45') ? 5 : 5;
+            // but if user selected short break preset (5) or long break(15) manually? Actually we follow current preset's break logic: for simplicity short break 5 min after focus.
+            let breakTime = 5;  // default short break
+            if (presetSelect.value === '15') breakTime = 15;
+            if (presetSelect.value === '5') breakTime = 5;
+            timeLeftSeconds = breakTime * 60;
+            statusMsgSpan.innerText = '🧘 take a moment, then back to code';
+            beep();
+        } else {
+            // break ended → back to focus mode (increment cycle)
+            currentMode = 'focus';
+            cycleCounter++;
+            cycleCountSpan.innerText = cycleCounter;
+            let focusMinutes = parseInt(presetSelect.value, 10);
+            timeLeftSeconds = focusMinutes * 60;
+            statusMsgSpan.innerText = `🎯 cycle ${cycleCounter} · lock in!`;
+            beep();
+        }
+        updateModeUI();
+        updateDisplay();
+        // auto-save selection but be careful – if break mode ends, use same focus preset.
+        if (currentMode === 'focus') {
+            let mins = parseInt(presetSelect.value, 10);
+            timeLeftSeconds = mins * 60;
+            updateDisplay();
+        }
+    }
+
+    // timer tick
+    function tick() {
+        if (timeLeftSeconds <= 0) {
+            // time's up!
+            clearInterval(timerInterval);
+            isRunning = false;
+            switchMode();
+            // after switchMode we auto-start next session? yes, for dev flow
+            startTimer();  // automatically start next phase
+            return;
+        }
+        timeLeftSeconds--;
+        updateDisplay();
+    }
+
+    function startTimer() {
+        if (timerInterval) clearInterval(timerInterval);
+        isRunning = true;
+        timerInterval = setInterval(tick, 1000);
+        statusMsgSpan.innerText = currentMode === 'focus' ? '🔴 coding in progress' : '🍃 break in progress';
+    }
+
+    function pauseTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+            isRunning = false;
+            statusMsgSpan.innerText = '⏸ paused · resume when ready';
+        }
+    }
+
+    function resetToCurrentModePreset() {
+        pauseTimer();
+        if (currentMode === 'focus') {
+            let focusMins = parseInt(presetSelect.value, 10);
+            timeLeftSeconds = focusMins * 60;
+        } else {
+            // break reset: default 5 min if not defined
+            let breakMins = (presetSelect.value === '5') ? 5 : 5;
+            if (presetSelect.value === '15') breakMins = 15;
+            timeLeftSeconds = breakMins * 60;
+        }
+        updateDisplay();
+        statusMsgSpan.innerText = '⟳ reset · click start';
+    }
+
+    function fullReset() {
+        pauseTimer();
+        currentMode = 'focus';
+        let focusMinutes = parseInt(presetSelect.value, 10);
+        timeLeftSeconds = focusMinutes * 60;
+        updateDisplay();
+        updateModeUI();
+        statusMsgSpan.innerText = '🔄 fresh focus session';
+    }
+
+    // when preset changes, apply new time (only if not running, or reset style)
+    function onPresetChange() {
+        if (isRunning) {
+            // optionally ask? we just reset timer as courtesy
+            pauseTimer();
+        }
+        if (currentMode === 'focus') {
+            let newFocus = parseInt(presetSelect.value, 10);
+            timeLeftSeconds = newFocus * 60;
+        } else {
+            // if in break, we keep break length but default to 5 (but to avoid confusion)
+            let breakVal = 5;
+            if (presetSelect.value === '15') breakVal = 15;
+            timeLeftSeconds = breakVal * 60;
+        }
+        updateDisplay();
+        statusMsgSpan.innerText = `🎛️ preset: ${presetSelect.options[presetSelect.selectedIndex].text}`;
+        if (!isRunning) {
+            // nothing else
+        }
+    }
+
+    // manual reset all cycles?
+    function resetEverything() {
+        fullReset();
+        cycleCounter = 0;
+        cycleCountSpan.innerText = "0";
+    }
+
+    // event listeners
+    startBtn.addEventListener('click', startTimer);
+    pauseBtn.addEventListener('click', pauseTimer);
+    resetBtn.addEventListener('click', () => {
+        resetEverything();
+    });
+    presetSelect.addEventListener('change', onPresetChange);
+
+    // init
+    function init() {
+        timeLeftSeconds = 25 * 60;
+        updateDisplay();
+        currentMode = 'focus';
+        cycleCounter = 0;
+        cycleCountSpan.innerText = "0";
+        updateModeUI();
+        statusMsgSpan.innerText = '⚡ vibe coding · start focus';
+    }
+    init();
+</script>
+</body>
+</html>
